@@ -2,20 +2,27 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     
-    // 연습 결과 컬렉션 규칙
+    function serverOnly() {
+      return request.auth != null && request.auth.uid == 'YMMQEG0m5ugzO64vUyXE7hqRUTs1';
+    }
     match /practice_results/{document} {
-      // 1. 읽기는 모든 사용자에게 허용 (랭킹 조회를 위해)
-      allow read: if true;
+      allow read: if serverOnly();
       
-      // 2. 쓰기는 유효한 데이터 형식을 갖춘 경우에만 허용
-      // (현재 커스텀 로컬 인증을 사용하므로 request.auth 검사는 생략하고 데이터 스키마만 검증합니다)
-      allow create: if isValidPracticeResult();
+      allow create: if serverOnly() && isValidPracticeResult();
       
-      // 3. 수정 및 삭제는 허용하지 않음 (기록 위변조 방지)
       allow update, delete: if false;
     }
 
-    // 데이터 유효성 검사 함수
+    // 게임 결과 컬렉션 규칙 (새로 추가!)
+    match /game_results/{document} {
+      allow read: if serverOnly();
+      
+      allow create: if serverOnly() && isValidGameResult();
+      
+      allow update, delete: if false;
+    }
+
+    // 연습 결과 데이터 유효성 검사 함수
     function isValidPracticeResult() {
       let data = request.resource.data;
       return data.keys().hasAll(['userId', 'username', 'avatar', 'mode', 'cpm', 'accuracy', 'time', 'createdAt'])
@@ -26,7 +33,23 @@ service cloud.firestore {
              && data.time is number
              && data.cpm >= 0
              && data.accuracy >= 0 && data.accuracy <= 100
-             && data.mode in ['vowel', 'consonant', 'word', 'sentence'];
+             && data.mode in ['vowel', 'consonant', 'word', 'sentence', 'story'];
+    }
+
+    // 게임 결과 데이터 유효성 검사 함수 (새로 추가!)
+    function isValidGameResult() {
+      let data = request.resource.data;
+      return data.keys().hasAll(['userId', 'username', 'avatar', 'gameType', 'score', 'level', 'accuracy', 'createdAt'])
+             && data.userId is string
+             && data.username is string
+             && data.gameType is string
+             && data.score is number
+             && data.level is number
+             && data.accuracy is number
+             && data.score >= 0
+             && data.level >= 1
+             && data.accuracy >= 0 && data.accuracy <= 100
+             && data.gameType in ['falling', 'timeattack'];
     }
   }
 }

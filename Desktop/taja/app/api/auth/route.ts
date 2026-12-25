@@ -1,11 +1,12 @@
+import { issue, clear } from '@/lib/session';
 import { NextResponse } from 'next/server';
 
-const STUDENT_PASSWORD = (process.env.STUDENT_PASSWORD || '1234').trim();
-const TEACHER_PASSWORD = (process.env.TEACHER_PASSWORD || '2026').trim();
+const STUDENT_PASSWORD = (process.env.STUDENT_PASSWORD || '').trim();
+const TEACHER_PASSWORD = (process.env.TEACHER_PASSWORD || '').trim();
 
 // 학생 계정 유효성 검사 (a1 ~ a130)
 const isValidStudentId = (username: string) => {
-    const match = username.match(/^a(\d+)$/);
+    const match = username.match(/^a([1-9]\d{0,2})$/);
     if (!match) return false;
     const num = parseInt(match[1], 10);
     return num >= 1 && num <= 130;
@@ -13,7 +14,10 @@ const isValidStudentId = (username: string) => {
 
 export async function POST(request: Request) {
     try {
+        if(!request.headers.get('content-type')?.startsWith('application/json'))return NextResponse.json({success:false},{status:415});
         const body = await request.json();
+        if(body.type==='logout')return clear();
+        if(!STUDENT_PASSWORD || !TEACHER_PASSWORD || !process.env.TYPING_DB_LOGIN)return NextResponse.json({success:false,error:'로그인 설정을 확인해 주세요.'},{status:503});
         let { type, username, password, role } = body;
 
         // 공백 제거 및 소문자 변환 (ID의 경우)
@@ -25,7 +29,7 @@ export async function POST(request: Request) {
             // 교사 로그인 (role이 teacher이거나 username이 teacher인 경우)
             if (role === 'teacher' || username === 'teacher') {
                 if (password === TEACHER_PASSWORD) {
-                    return NextResponse.json({
+                    return issue({
                         success: true,
                         user: {
                             id: `teacher_${username || 'admin'}`,
@@ -41,7 +45,7 @@ export async function POST(request: Request) {
             // 학생 로그인
             if (password === STUDENT_PASSWORD) {
                 if (isValidStudentId(username)) {
-                    return NextResponse.json({
+                    return issue({
                         success: true,
                         user: {
                             id: username,

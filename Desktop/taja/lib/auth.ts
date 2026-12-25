@@ -102,7 +102,7 @@ const getStudentAvatar = (username: string): string => {
  */
 export const saveCurrentUser = (user: User): void => {
     if (typeof window === 'undefined') return;
-    localStorage.setItem('current_user', JSON.stringify(user));
+    localStorage.setItem('current_user', JSON.stringify({...user,expires:Date.now()+28500000}));
 };
 
 /**
@@ -111,7 +111,8 @@ export const saveCurrentUser = (user: User): void => {
 export const getCurrentUser = (): User | null => {
     if (typeof window === 'undefined') return null;
     const userStr = localStorage.getItem('current_user');
-    return userStr ? JSON.parse(userStr) : null;
+    const user=userStr ? JSON.parse(userStr) : null;
+    return user?.expires>Date.now()?user:null;
 };
 
 /**
@@ -120,4 +121,5 @@ export const getCurrentUser = (): User | null => {
 export const logout = (): void => {
     if (typeof window === 'undefined') return;
     localStorage.removeItem('current_user');
+    void fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'logout'}),keepalive:true}).catch(()=>{});
 };

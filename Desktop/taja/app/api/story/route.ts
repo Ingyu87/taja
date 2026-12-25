@@ -1,14 +1,16 @@
+import { session } from '@/lib/session';
 import { NextResponse } from 'next/server';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { portalAI } from '../../../lib/portal';
 import { validateText } from '@/lib/profanityFilter';
 
 // API Key 확인
-const API_KEY = process.env.GEMINI_API_KEY;
+const API_KEY = process.env.PORTAL_USAGE_TOKEN;
 
 export async function POST(request: Request) {
+    if(!await session())return NextResponse.json({success:false,error:'다시 로그인해 주세요.'},{status:401});
     if (!API_KEY) {
         return NextResponse.json(
-            { success: false, error: 'Gemini API Key가 설정되지 않았습니다.' },
+            { success: false, error: 'AI Key가 설정되지 않았습니다.' },
             { status: 500 }
         );
     }
@@ -34,9 +36,9 @@ export async function POST(request: Request) {
             );
         }
 
-        // Gemini API 초기화
-        const genAI = new GoogleGenerativeAI(API_KEY);
-        const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+        // AI 초기화
+
+
 
         // 프롬프트 구성
         const prompt = `
@@ -61,14 +63,12 @@ export async function POST(request: Request) {
         `;
 
         // 스토리 생성
-        const result = await model.generateContent(prompt);
-        const response = await result.response;
-        const text = response.text();
+        const {text}:{text:string} = await portalAI({prompt, max:2400});
 
         // 🔥 생성된 스토리 검증 (AI가 부적절한 내용을 생성할 수 있음)
         const storyValidation = validateText(text);
         if (!storyValidation.isValid) {
-            console.error('AI가 부적절한 스토리 생성:', text);
+            console.error("AI 생성 실패");
             return NextResponse.json(
                 { success: false, error: '적절하지 않은 이야기가 생성되었습니다. 다른 키워드로 다시 시도해주세요.' },
                 { status: 400 }
@@ -78,7 +78,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: true, story: text });
 
     } catch (error: any) {
-        console.error('Gemini API Error:', error);
+        console.error("AI 생성 실패");
         return NextResponse.json(
             { success: false, error: '스토리 생성 중 오류가 발생했습니다. (' + (error.message || 'Unknown') + ')' },
             { status: 500 }

@@ -44,6 +44,7 @@ export default function RootLayout({
         <ToastProvider>
           {children}
         </ToastProvider>
+      <footer data-school-links="1" style={{display:"flex",flexWrap:"wrap",gap:"4px 12px",justifyContent:"center",padding:"10px 12px",background:"#183c42",color:"white",fontSize:"13px",lineHeight:"1.65",textAlign:"center"}}><span>© 2026 Ingyu&apos;s AI World. All rights reserved.</span><span><a style={{color:"inherit",textDecoration:"underline",whiteSpace:"nowrap"}} href="/terms.html" target="_blank" rel="noopener noreferrer">이용약관</a> · <a style={{color:"inherit",textDecoration:"underline",whiteSpace:"nowrap"}} href="/privacy.html" target="_blank" rel="noopener noreferrer">개인정보처리방침</a> · <a style={{color:"inherit",textDecoration:"underline",whiteSpace:"nowrap"}} href="/terms.html#school" target="_blank" rel="noopener noreferrer">학운위 서류</a></span></footer>
       </body>
     </html>
   );

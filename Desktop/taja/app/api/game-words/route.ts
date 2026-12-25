@@ -1,13 +1,15 @@
+import { session } from '@/lib/session';
 import { NextResponse } from 'next/server';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { portalAI } from '../../../lib/portal';
 
 // API Key 확인
-const API_KEY = process.env.GEMINI_API_KEY;
+const API_KEY = process.env.PORTAL_USAGE_TOKEN;
 
 export async function POST(request: Request) {
+    if(!await session())return NextResponse.json({success:false,error:'다시 로그인해 주세요.'},{status:401});
     if (!API_KEY) {
         return NextResponse.json(
-            { success: false, error: 'Gemini API Key가 설정되지 않았습니다.' },
+            { success: false, error: 'AI Key가 설정되지 않았습니다.' },
             { status: 500 }
         );
     }
@@ -16,9 +18,9 @@ export async function POST(request: Request) {
         const body = await request.json();
         const { count = 50, difficulty = 'easy' } = body;
 
-        // Gemini API 초기화
-        const genAI = new GoogleGenerativeAI(API_KEY);
-        const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+        // AI 초기화
+
+
 
         // 난이도별 프롬프트
         let difficultyDesc = '';
@@ -56,9 +58,7 @@ export async function POST(request: Request) {
         `;
 
         // 단어 생성
-        const result = await model.generateContent(prompt);
-        const response = await result.response;
-        const text = response.text();
+        const {text}:{text:string} = await portalAI({prompt, max:2400});
 
         // 쉼표로 단어 분리 및 정리
         const words = text
@@ -74,7 +74,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: true, words });
 
     } catch (error: any) {
-        console.error('Gemini API Error:', error);
+        console.error("AI 생성 실패");
         return NextResponse.json(
             { success: false, error: '단어 생성 중 오류가 발생했습니다. (' + (error.message || 'Unknown') + ')' },
             { status: 500 }
