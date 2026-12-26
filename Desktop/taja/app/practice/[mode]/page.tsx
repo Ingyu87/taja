@@ -1,5 +1,6 @@
 'use client';
 
+import { decomposeHangul } from '@/lib/hangul/utils';
 import { useTyping } from '@/hooks/useTyping';
 import { PracticeDisplay } from '@/components/practice/PracticeDisplay';
 import { VirtualKeyboard } from '@/components/practice/VirtualKeyboard';
@@ -120,70 +121,55 @@ export default function PracticePage() {
 
     const { showToast } = useToast();
     const currentText = practiceTexts[currentIndex];
+    const practice = useRef({ started: 0, next: 0, strokes: 0, targets: 0, correct: 0 });
+    const lastValue = useRef('');
 
     const { inputText, status, cpm, accuracy, inputProps, reset } = useTyping({
         targetText: currentText,
-        onFinish: (stats) => {
+        onFinish: () => {
+            const run = practice.current;
+            if (run.next !== currentIndex) return;
+            const entered = decomposeHangul(lastValue.current);
+            const target = decomposeHangul(currentText);
+            run.strokes += entered.length;
+            run.targets += target.length;
+            run.correct += target.filter((key, i) => key === entered[i]).length;
+            run.next += 1;
+            if (run.next < practiceTexts.length) {
+                setCurrentIndex(run.next);
+                return;
+            }
+            const seconds = Math.max(0, Date.now() - run.started) / 1000;
+            const stats = {
+                cpm: seconds >= 1 ? Math.floor(60 * run.strokes / seconds) : 0,
+                accuracy: Math.floor(100 * run.correct / Math.max(1, run.targets)),
+                time: seconds,
+            };
             setFinalStats(stats);
-
-            // 사용자 정보가 있으면 결과 저장
-            if (user) {
-                try {
-                    // 1. Local Storage에 저장 (백업 및 개인 기록용)
-                    savePracticeResult({
-                        userId: user.id,
-                        username: user.username,
-                        avatar: user.avatar,
-                        mode: mode as 'vowel' | 'consonant' | 'word' | 'sentence',
-                        cpm: stats.cpm,
-                        accuracy: stats.accuracy,
-                        time: stats.time,
-                    });
-
-                    // 2. Firestore에 저장 (실시간 랭킹용)
-                    saveResultToFirestore({
-                        userId: user.id,
-                        username: user.username,
-                        avatar: user.avatar,
-                        mode: mode as 'vowel' | 'consonant' | 'word' | 'sentence',
-                        cpm: stats.cpm,
-                        accuracy: stats.accuracy,
-                        time: stats.time,
-                    }).then((result) => {
-                        if (!result.success) {
-                            console.error('Firestore 저장 실패:', result.error);
-                            // Firestore 저장 실패는 조용히 처리 (로컬 스토리지에 저장되었으므로)
-                        }
-                    }).catch((error) => {
-                        console.error('Firestore 저장 중 오류:', error);
-                        // 네트워크 오류 등은 조용히 처리
-                    });
-
-                    // 연습 완료 시 토스트 알림 및 축하 효과 (마지막 문제일 때만)
-                    if (currentIndex >= practiceTexts.length - 1) {
-                        showToast('🎉 연습을 완료했습니다! 결과가 저장되었습니다.', 'success');
-                        confetti({
-                            particleCount: 150,
-                            spread: 70,
-                            origin: { y: 0.6 }
-                        });
-                    }
-                } catch (error) {
-                    console.error('결과 저장 중 오류:', error);
-                    // 로컬 스토리지 저장 실패는 드물지만, 사용자에게 알림
-                    if (currentIndex >= practiceTexts.length - 1) {
-                        showToast('⚠️ 결과 저장 중 오류가 발생했습니다. 다시 시도해주세요.', 'error');
-                    }
-                }
+            setShowResult(true);
+            if (!user) return;
+            const result = {
+                userId: user.id,
+                username: user.username,
+                avatar: user.avatar,
+                mode: mode as 'vowel' | 'consonant' | 'word' | 'sentence',
+                ...stats,
+            };
+            let local = false;
+            try {
+                savePracticeResult(result);
+                local = true;
+            } catch {
+                // Still attempt the single server write if local storage is full.
             }
-
-            // 다음 문제로 이동 또는 결과 표시
-            // 다음 문제로 즉시 이동 (useEffect에서 자동으로 리셋됨)
-            if (currentIndex < practiceTexts.length - 1) {
-                setCurrentIndex(prev => prev + 1);
-            } else {
-                setShowResult(true);
-            }
+            const unavailable = () => showToast(local
+                ? '기기에만 저장했어요. 순위에는 반영되지 않았어요.'
+                : '기록을 저장하지 못했어요. 결과 화면에서 점수를 확인해 주세요.', 'error');
+            void saveResultToFirestore(result).then(saved => {
+                if (saved.success) showToast('연습을 마치고 기록을 저장했어요.', 'success');
+                else unavailable();
+            }).catch(unavailable);
+            confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
         },
     });
 
@@ -218,10 +204,14 @@ export default function PracticePage() {
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         setLastInputTime(Date.now());
         setShowHandAnimation(false);
+        lastValue.current = e.target.value;
+        if (!practice.current.started && lastValue.current) practice.current.started = Date.now();
         inputProps.onChange(e);
     };
 
     const handleRestart = () => {
+        practice.current = { started: 0, next: 0, strokes: 0, targets: 0, correct: 0 };
+        lastValue.current = '';
         setCurrentIndex(0);
         setShowResult(false);
         reset();
